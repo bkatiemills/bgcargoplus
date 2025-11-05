@@ -84,7 +84,7 @@ meta_doc['fleetmonitoring'] = 'https://fleetmonitoring.euro-argo.eu/float/' + st
 meta_doc['oceanops'] = 'https://www.ocean-ops.org/board/wa/Platform?ref=' + str(meta_doc['platform'])
 
 try:
-    db.bgcargoplusMeta_x.replace_one({'_id': meta_doc['_id']}, meta_doc, True)
+    db.bgcargoplusMeta.replace_one({'_id': meta_doc['_id']}, meta_doc, True)
 except BaseException as err:
     print('error: data upsert failure on', meta_doc)
     print(err)
@@ -179,7 +179,7 @@ for i in range(nprof):
         continue
 
     try:
-        db.bgcargoplus_x.replace_one({'_id': data_doc['_id']}, data_doc, True)
+        db.bgcargoplus.replace_one({'_id': data_doc['_id']}, data_doc, True)
     except BaseException as err:
         print('error: data upsert failure on', data_doc)
         print(err)
