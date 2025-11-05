@@ -29,6 +29,9 @@ def parse_location(longitude, latitude, suppress=True):
     else:
         return longitude, latitude
 
+def is_null(x):
+    return math.isnan(x) or x == None
+
 def find_basin(lon, lat, basins, suppress=True):
     # for a given lon, lat,
     # identify the basin from the lookup table.
@@ -81,7 +84,7 @@ meta_doc['fleetmonitoring'] = 'https://fleetmonitoring.euro-argo.eu/float/' + st
 meta_doc['oceanops'] = 'https://www.ocean-ops.org/board/wa/Platform?ref=' + str(meta_doc['platform'])
 
 try:
-    db.bgcargoplusMeta.replace_one({'_id': meta_doc['_id']}, meta_doc, True)
+    db.bgcargoplusMeta_x.replace_one({'_id': meta_doc['_id']}, meta_doc, True)
 except BaseException as err:
     print('error: data upsert failure on', meta_doc)
     print(err)
@@ -127,7 +130,7 @@ for i in range(nprof):
     for vix, var in enumerate(parameter[0]):
         varname = var.decode().strip() + '_ADJUSTED_RO'
         if varname == '_ADJUSTED_RO':
-            # some blank entrues in PARAMETER, skip
+            # some blank entries in PARAMETER, skip
             continue
         parameter_data_mode = xar['PARAMETER_DATA_MODE'].data[i][vix].decode()
         unit = xar[varname].attrs['units']
@@ -146,8 +149,37 @@ for i in range(nprof):
         print(xar['PARAMETER'].data[i])
         continue
 
+    # suppress levels where all values are null or pressure is null
+    nlevels = len(data_doc['data'][0])
+    pres_ix = data_doc['data_info'][0].index('pressure')
+    suppress_ix = [] # levels to suppress
+    for i in range(nlevels):
+        if is_null(data_doc['data'][pres_ix][i]) or all(is_null(data_doc['data'][j][i]) for j in range(len(data_doc['data']))):
+            suppress_ix.append(i)
+    if len(suppress_ix) > 0:
+        print(f'info: suppressing levels {suppress_ix} for profile {id}')
+    for i in range(len(data_doc['data'])):
+        data_doc['data'][i] = [data_doc['data'][i][j] for j in range(nlevels) if j not in suppress_ix]
+
+    # drop variables that are all null
+    suppress_ix = [] # variables to suppress
+    for i in range(len(data_doc['data'])):
+        if all(is_null(x) for x in data_doc['data'][i]):
+            suppress_ix.append(i)
+    if len(suppress_ix) > 0:
+        print(f'info: suppressing variables {[data_doc["data_info"][0][k] for k in suppress_ix]} for profile {id}')
+    for ix in suppress_ix:
+        data_doc['data'] = [data_doc['data'][j] for j in range(len(data_doc['data'])) if j not in suppress_ix]
+        data_doc['data_info'][0] = [data_doc['data_info'][0][j] for j in range(len(data_doc['data_info'][0])) if j not in suppress_ix]
+        data_doc['data_info'][2] = [data_doc['data_info'][2][j] for j in range(len(data_doc['data_info'][2])) if j not in suppress_ix]
+
+    # drop profiles with no data remaining
+    if len(data_doc['data']) == 0:
+        print('info: no data remaining after suppressing nulls, skipping', id)
+        continue
+
     try:
-        db.bgcargoplus.replace_one({'_id': data_doc['_id']}, data_doc, True)
+        db.bgcargoplus_x.replace_one({'_id': data_doc['_id']}, data_doc, True)
     except BaseException as err:
         print('error: data upsert failure on', data_doc)
         print(err)
